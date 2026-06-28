@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Company Data Finder</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f7fa; color: #1a1a2e; min-height: 100vh; }
+
+  .header { background: #fff; border-bottom: 1px solid #e8ecf0; padding: 16px 32px; display: flex; align-items: center; gap: 12px; }
+  .logo { width: 36px; height: 36px; background: #2563eb; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 16px; }
+  .logo-text { font-size: 18px; font-weight: 600; color: #1a1a2e; }
+  .logo-sub { font-size: 12px; color: #6b7280; margin-top: 1px; }
+
+  .main { max-width: 900px; margin: 0 auto; padding: 32px 20px; }
+
+  .card { background: #fff; border-radius: 12px; border: 1px solid #e8ecf0; padding: 24px; margin-bottom: 20px; }
+  .card-title { font-size: 15px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .step-badge { width: 24px; height: 24px; border-radius: 50%; background: #2563eb; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+  .upload-zone { border: 2px dashed #d1d5db; border-radius: 10px; padding: 40px 20px; text-align: center; cursor: pointer; transition: all 0.2s; background: #f9fafb; }
+  .upload-zone:hover, .upload-zone.drag { border-color: #2563eb; background: #eff6ff; }
+  .upload-zone .icon { font-size: 36px; margin-bottom: 10px; }
+  .upload-zone .main-text { font-size: 15px; font-weight: 500; color: #374151; }
+  .upload-zone .sub-text { font-size: 13px; color: #9ca3af; margin-top: 4px; }
+  input[type=file] { display: none; }
+
+  .file-info { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; display: flex; align-items: center; gap: 10px; font-size: 14px; margin-top: 12px; display: none; }
+  .file-info .fname { font-weight: 500; color: #1d4ed8; }
+  .file-info .fmeta { color: #6b7280; font-size: 12px; }
+
+  select { height: 38px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 12px; font-size: 14px; background: #fff; color: #374151; min-width: 220px; }
+  select:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+
+  .field-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .field-item { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid #e5e7eb; border-radius: 8px; cursor: pointer; transition: all 0.15s; font-size: 14px; user-select: none; }
+  .field-item:hover { border-color: #93c5fd; background: #f0f9ff; }
+  .field-item.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+  .field-item input { width: 16px; height: 16px; accent-color: #2563eb; }
+  .field-icon { font-size: 18px; }
+
+  .api-input { width: 100%; height: 38px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 12px; font-size: 14px; }
+  .api-input:focus { outline: none; border-color: #2563eb; }
+  .api-hint { font-size: 12px; color: #9ca3af; margin-top: 5px; }
+  .api-hint a { color: #2563eb; }
+
+  .run-btn { width: 100%; height: 48px; background: #2563eb; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background 0.2s; }
+  .run-btn:hover { background: #1d4ed8; }
+  .run-btn:disabled { background: #9ca3af; cursor: not-allowed; }
+
+  .progress-section { display: none; }
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .stat-box { background: #f9fafb; border-radius: 10px; padding: 14px; text-align: center; border: 1px solid #e8ecf0; }
+  .stat-num { font-size: 26px; font-weight: 700; }
+  .stat-lbl { font-size: 11px; color: #6b7280; margin-top: 3px; }
+  .stat-box.green .stat-num { color: #16a34a; }
+  .stat-box.yellow .stat-num { color: #d97706; }
+  .stat-box.red .stat-num { color: #dc2626; }
+
+  .pbar-wrap { background: #e5e7eb; border-radius: 99px; height: 8px; overflow: hidden; margin-bottom: 8px; }
+  .pbar-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #3b82f6); border-radius: 99px; transition: width 0.4s; }
+  .pbar-label { font-size: 13px; color: #6b7280; }
+
+  .table-wrap { overflow-x: auto; margin-top: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; padding: 8px 12px; border-bottom: 1px solid #e5e7eb; background: #f9fafb; white-space: nowrap; }
+  td { padding: 9px 12px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  tr:hover td { background: #f9fafb; }
+
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .badge-full { background: #dcfce7; color: #166534; }
+  .badge-partial { background: #fef9c3; color: #854d0e; }
+  .badge-notfound { background: #fee2e2; color: #991b1b; }
+  .badge-pending { background: #f1f5f9; color: #64748b; }
+  .badge-running { background: #dbeafe; color: #1d4ed8; }
+
+  a.link { color: #2563eb; text-decoration: none; font-size: 12px; }
+  a.link:hover { text-decoration: underline; }
+
+  .dl-btn { width: 100%; height: 42px; background: #fff; color: #374151; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; transition: background 0.15s; }
+  .dl-btn:hover { background: #f9fafb; }
+
+  .backend-url-row { display: flex; gap: 8px; align-items: center; }
+  .backend-url-row input { flex: 1; }
+  .test-btn { height: 38px; padding: 0 16px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .test-btn:hover { background: #f5f5f5; }
+  .test-status { font-size: 12px; margin-top: 6px; }
+  .test-ok { color: #16a34a; }
+  .test-fail { color: #dc2626; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin { display: inline-block; animation: spin 1s linear infinite; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">CF</div>
+  <div>
+    <div class="logo-text">Company Data Finder</div>
+    <div class="logo-sub">Upload a list → get websites, emails, phones, addresses</div>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- Backend URL -->
+  <div class="card">
+    <div class="card-title">⚙️ Backend server URL</div>
+    <div class="backend-url-row">
+      <input type="text" class="api-input" id="backendUrl" placeholder="https://your-app.railway.app" value="">
+      <button class="test-btn" onclick="testBackend()">Test connection</button>
+    </div>
+    <div class="test-status" id="testStatus"></div>
+    <div class="api-hint" style="margin-top:6px">Deploy the backend to Railway (free). Paste your Railway URL here. <a href="https://railway.app" target="_blank">railway.app →</a></div>
+  </div>
+
+  <!-- Step 1: Upload -->
+  <div class="card">
+    <div class="card-title"><div class="step-badge">1</div> Upload your Excel or CSV file</div>
+    <div class="upload-zone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+      <div class="icon">📊</div>
+      <div class="main-text">Drop your file here or click to browse</div>
+      <div class="sub-text">Supports .xlsx, .xls, .csv — up to 10,000+ companies</div>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+    <div class="file-info" id="fileInfo">
+      <span>📄</span>
+      <div>
+        <div class="fname" id="fileName"></div>
+        <div class="fmeta" id="fileMeta"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Column -->
+  <div class="card" id="step2" style="display:none">
+    <div class="card-title"><div class="step-badge">2</div> Which column has company names?</div>
+    <select id="colSelect"></select>
+    <div style="font-size:12px;color:#9ca3af;margin-top:8px" id="sampleNames"></div>
+  </div>
+
+  <!-- Step 3: Fields -->
+  <div class="card" id="step3" style="display:none">
+    <div class="card-title"><div class="step-badge">3</div> What do you want to find?</div>
+    <div class="field-grid">
+      <label class="field-item active" id="fi-website"><input type="checkbox" value="website" checked> <span class="field-icon">🌐</span> Website URL</label>
+      <label class="field-item active" id="fi-email"><input type="checkbox" value="email" checked> <span class="field-icon">✉️</span> Email address</label>
+      <label class="field-item active" id="fi-phone"><input type="checkbox" value="phone" checked> <span class="field-icon">📞</span> Phone number</label>
+      <label class="field-item active" id="fi-address"><input type="checkbox" value="address" checked> <span class="field-icon">📍</span> Address</label>
+      <label class="field-item active" id="fi-linkedin"><input type="checkbox" value="linkedin" checked> <span class="field-icon">💼</span> LinkedIn</label>
+      <label class="field-item" id="fi-facebook"><input type="checkbox" value="facebook"> <span class="field-icon">📘</span> Facebook</label>
+    </div>
+  </div>
+
+  <!-- Step 4: Run -->
+  <div class="card" id="step4" style="display:none">
+    <button class="run-btn" id="runBtn" onclick="startJob()">
+      🔍 Find company data
+    </button>
+  </div>
+
+  <!-- Results -->
+  <div class="card progress-section" id="resultsCard">
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-num" id="sTot">0</div><div class="stat-lbl">Total</div></div>
+      <div class="stat-box green"><div class="stat-num" id="sFull">0</div><div class="stat-lbl">Full data</div></div>
+      <div class="stat-box yellow"><div class="stat-num" id="sPartial">0</div><div class="stat-lbl">Website only</div></div>
+      <div class="stat-box red"><div class="stat-num" id="sNone">0</div><div class="stat-lbl">Not found</div></div>
+    </div>
+    <div class="pbar-wrap"><div class="pbar-fill" id="pbarFill" style="width:0%"></div></div>
+    <div class="pbar-label" id="pbarLabel">Starting…</div>
+    <div class="table-wrap">
+      <table>
+        <thead id="tHead"></thead>
+        <tbody id="tBody"></tbody>
+      </table>
+    </div>
+    <button class="dl-btn" id="dlBtn" onclick="downloadExcel()" style="display:none">⬇️ Download full results as Excel</button>
+  </div>
+
+</div>
+
+<script>
+let uploadedFile = null, sheetData = [], colNames = [], companyNames = [];
+let jobId = null, pollInterval = null, allResults = [];
+const FIELDS = ['website','email','phone','address','linkedin','facebook'];
+
+// Field toggle
+document.querySelectorAll('.field-item input').forEach(cb => {
+  cb.addEventListener('change', function() {
+    document.getElementById('fi-' + this.value).classList.toggle('active', this.checked);
+  });
+});
+
+// Upload
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); });
+document.getElementById('fileInput').addEventListener('change', e => handleFile(e.target.files[0]));
+document.getElementById('colSelect').addEventListener('change', function() { updateSample(this.value); });
+
+function handleFile(file) {
+  if (!file) return;
+  uploadedFile = file;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const wb = XLSX.read(e.target.result, { type: 'binary' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const json = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    if (!json.length) return;
+    colNames = json[0].map(String);
+    sheetData = json.slice(1).filter(r => r.some(c => c));
+    const sel = document.getElementById('colSelect');
+    sel.innerHTML = colNames.map((c, i) => `<option value="${i}">${c}</option>`).join('');
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileMeta').textContent = `${sheetData.length} rows · ${(file.size/1024).toFixed(0)} KB`;
+    document.getElementById('fileInfo').style.display = 'flex';
+    updateSample('0');
+    ['step2','step3','step4'].forEach(id => document.getElementById(id).style.display = '');
+  };
+  reader.readAsBinaryString(file);
+}
+
+function updateSample(ci) {
+  const idx = parseInt(ci) || 0;
+  const samples = sheetData.slice(0, 5).map(r => String(r[idx] || '').trim()).filter(Boolean);
+  document.getElementById('sampleNames').textContent = 'Sample: ' + samples.join(' · ');
+  companyNames = sheetData.map(r => String(r[parseInt(ci)] || '').trim()).filter(Boolean);
+}
+
+function getFields() {
+  return FIELDS.filter(f => document.querySelector('#fi-' + f + ' input')?.checked);
+}
+
+async function testBackend() {
+  const url = document.getElementById('backendUrl').value.trim();
+  const el = document.getElementById('testStatus');
+  if (!url) { el.textContent = 'Enter a URL first'; el.className = 'test-status test-fail'; return; }
+  el.textContent = 'Testing…'; el.className = 'test-status';
+  try {
+    const r = await fetch(url + '/');
+    if (r.ok) {
+      el.textContent = '✅ Connected! Backend is running.';
+      el.className = 'test-status test-ok';
+    } else {
+      el.textContent = '❌ Server responded with error ' + r.status;
+      el.className = 'test-status test-fail';
+    }
+  } catch(e) {
+    el.textContent = '❌ Could not connect. Check the URL or deploy the backend first.';
+    el.className = 'test-status test-fail';
+  }
+}
+
+async function startJob() {
+  const backendUrl = document.getElementById('backendUrl').value.trim();
+  if (!backendUrl) { alert('Please enter your backend URL first (step at the top).'); return; }
+  if (!uploadedFile) { alert('Please upload a file first.'); return; }
+
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin">⏳</span> Starting job…';
+
+  const col = document.getElementById('colSelect').value;
+  const fields = getFields().join(',');
+
+  const fd = new FormData();
+  fd.append('file', uploadedFile);
+  fd.append('column', col);
+  fd.append('fields', fields);
+
+  try {
+    const res = await fetch(backendUrl + '/start-job', { method: 'POST', body: fd });
+    const data = await res.json();
+    jobId = data.job_id;
+    allResults = [];
+    document.getElementById('sTot').textContent = data.total;
+    document.getElementById('resultsCard').style.display = '';
+    buildTableHead(getFields());
+    startPolling(backendUrl, fields.split(','));
+    btn.innerHTML = '<span class="spin">⏳</span> Running…';
+  } catch(e) {
+    alert('Failed to start job. Is the backend URL correct?');
+    btn.disabled = false;
+    btn.innerHTML = '🔍 Find company data';
+  }
+}
+
+function startPolling(backendUrl, fields) {
+  pollInterval = setInterval(async () => {
+    try {
+      const res = await fetch(backendUrl + '/job/' + jobId);
+      const data = await res.json();
+      allResults = data.results || [];
+      updateUI(data, fields);
+      if (data.status === 'complete') {
+        clearInterval(pollInterval);
+        document.getElementById('runBtn').disabled = false;
+        document.getElementById('runBtn').innerHTML = '🔄 Re-run';
+        document.getElementById('dlBtn').style.display = '';
+        document.getElementById('pbarLabel').textContent = `Done! ${allResults.filter(r=>r.status==='full').length} full, ${allResults.filter(r=>r.status==='website only').length} website only, ${allResults.filter(r=>r.status==='not found').length} not found.`;
+      }
+    } catch(e) {}
+  }, 1500);
+}
+
+function updateUI(data, fields) {
+  const results = data.results || [];
+  const total = data.total || 0;
+  const done = data.done || 0;
+  document.getElementById('pbarFill').style.width = total ? (done/total*100)+'%' : '0%';
+  document.getElementById('pbarLabel').textContent = `Processing ${done} of ${total}…`;
+  document.getElementById('sFull').textContent = results.filter(r=>r.status==='full').length;
+  document.getElementById('sPartial').textContent = results.filter(r=>r.status==='website only').length;
+  document.getElementById('sNone').textContent = results.filter(r=>r.status==='not found'||r.status==='error').length;
+  renderRows(results.slice(-50), fields); // show latest 50
+}
+
+function buildTableHead(fields) {
+  const cols = ['Company name', ...fields.map(f=>f.charAt(0).toUpperCase()+f.slice(1)), 'Status'];
+  document.getElementById('tHead').innerHTML = '<tr>' + cols.map(c=>`<th>${c}</th>`).join('') + '</tr>';
+}
+
+function renderRows(results, fields) {
+  document.getElementById('tBody').innerHTML = results.map(r => {
+    const badge = {
+      full: '<span class="badge badge-full">✅ Full</span>',
+      'website only': '<span class="badge badge-partial">🌐 Website only</span>',
+      'not found': '<span class="badge badge-notfound">❌ Not found</span>',
+      error: '<span class="badge badge-notfound">❌ Error</span>',
+    }[r.status] || '<span class="badge badge-pending">⏳</span>';
+    const cells = [
+      `<td title="${r.company_name}">${r.company_name}</td>`,
+      ...fields.map(f => {
+        const val = r[f] || '';
+        if (!val) return '<td style="color:#d1d5db">—</td>';
+        if (f === 'website' || f === 'linkedin' || f === 'facebook') {
+          return `<td><a class="link" href="${val}" target="_blank">${val.replace(/^https?:\/\//,'').substring(0,30)}</a></td>`;
+        }
+        return `<td title="${val}">${String(val).substring(0,35)}</td>`;
+      }),
+      `<td>${badge}</td>`
+    ];
+    return '<tr>' + cells.join('') + '</tr>';
+  }).join('');
+}
+
+function downloadExcel() {
+  if (!allResults.length) return;
+  const headers = Object.keys(allResults[0]);
+  const rows = allResults.map(r => headers.map(h => r[h] || ''));
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = headers.map(h => ({ wch: h === 'company_name' ? 25 : 30 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Results');
+  XLSX.writeFile(wb, 'company_data_results.xlsx');
+}
+</script>
+</body>
+</html>
